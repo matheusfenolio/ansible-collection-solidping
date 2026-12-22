@@ -12,7 +12,7 @@ module: member
 short_description: Manage a member of a SolidPing organization
 version_added: 0.3.0
 description:
-  - Add, update or remove a member of the organization a SolidPing user with a role.
+  - Add, update or remove a member of the organization (a SolidPing user with a role).
   - The user must already have an account on the server; invite one with the
     M(fclairamb.solidping.invitation) module first if it has not.
   - Removing a member never deletes its user account, only its membership of this organization.
@@ -80,7 +80,7 @@ member:
     email: alice@acme.com
     name: Alice
     role: user
-    joined_at: "2026-12-22T02:42:53.793973Z"
+    joinedAt: "2026-12-22T02:42:53.793973Z"
 '''
 
 from ansible.module_utils.basic import AnsibleModule
@@ -135,8 +135,8 @@ def main():
              'owner of the organization.',
         404: 'There is no SolidPing account with this email: invite the user first with the '
              'fclairamb.solidping.invitation module.',
-        409: 'The server refuses the change: the email may already be a member, or demoting and '
-             'removing the last owner (admin) of the organization is not allowed.',
+        409: 'The server refuses the change: the email may already be a member, the last owner '
+             'cannot be demoted, or the last admin cannot be removed.',
     }
 
     try:

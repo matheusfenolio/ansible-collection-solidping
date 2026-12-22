@@ -254,7 +254,7 @@
           - r.members | length == 1
           - r.members.0.email == invite_email
 
-    - name: Read the admins
+    - name: Read the viewers
       fclairamb.solidping.member_info:
         role: viewer
       register: r
