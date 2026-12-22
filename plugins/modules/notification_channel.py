@@ -60,6 +60,37 @@ options:
     description:
       - Type-specific settings, for example the C(url) of a V(webhook) channel.
     type: dict
+  audit_stream:
+    description:
+      - Audit stream of the channel — the organization's audit events, delivered to the channel
+        like notifications.
+      - Only V(webhook), V(otlp-logs) and V(syslog) channels can stream audit events; the server
+        rejects the block on any other type.
+      - Omitting O(audit_stream) leaves the server value alone — the module only writes what the
+        task sets. Note that SolidPing gives an V(otlp-logs) or V(syslog) channel a default stream
+        (enabled, all security and configuration families) even when the block is omitted — set
+        the suboption C(enabled) to V(false) to turn it off.
+      - Disabling drains asynchronously — the server keeps delivering the events already queued and
+        reports the stream as still enabled with a C(stopping) status until then; the module reads
+        it as disabled right away. Removing the block disables nothing.
+    type: dict
+    suboptions:
+      enabled:
+        description:
+          - Whether audit events are streamed to the channel.
+        type: bool
+      categories:
+        description:
+          - Event families to stream. SolidPing 0.73 knows V(auth), V(member), V(integration),
+            V(escalation_policy), V(oncall_schedule), V(status_page), V(maintenance_window),
+            V(team), V(knowledge), V(config), V(org), V(agent), V(private_region) (the default
+            selection), plus the operational V(check), V(incident), V(statuspage),
+            V(status_update), V(region) and V(discovery).
+          - Omitted on enable, the server applies its default selection, and a stream already
+            configured keeps its own. The server sorts and de-duplicates the list and rejects
+            unknown values.
+        type: list
+        elements: str
   settings_sensitive:
     description:
       - Secret settings (tokens, passwords), merged over O(settings) when the channel is written.
@@ -82,6 +113,16 @@ EXAMPLES = r'''
     settings:
       url: https://hooks.acme.com/solidping
     is_default: true
+
+- name: Stream the check and incident audit events to a webhook
+  fclairamb.solidping.notification_channel:
+    name: Audit webhook
+    type: webhook
+    settings:
+      url: https://hooks.acme.com/audit
+    audit_stream:
+      enabled: true
+      categories: [check, incident]
 
 - name: Notify a Telegram chat, the bot token kept out of the logs
   fclairamb.solidping.notification_channel:
@@ -117,10 +158,13 @@ from ansible_collections.fclairamb.solidping.plugins.module_utils.solidping impo
     SolidPingAPI,
     SolidPingError,
     changed_fields,
+    compact,
     diff_of,
     fail_api,
     find_one,
     mask_secrets,
+    same_set,
+    same_value,
     solidping_argument_spec,
     subset_matches,
 )
@@ -136,6 +180,32 @@ def find_channel(api, params):
     return api.get_or_none(api.org_path('channels', match['uid']))
 
 
+def audit_stream_matches(desired, current):
+    """Whether the audit stream the task writes matches the server's.
+
+    Only the sub-keys the task writes are compared (`categories` as a set).
+    A disable the server is still draining is reported as enabled with a
+    `stopping`/`disabled` status until the queued events are delivered: read it
+    as disabled right away.
+    """
+    current = current or {}
+    for key, value in (desired or {}).items():
+        if value is None:
+            continue
+        if key == 'categories':
+            if not same_set(value, current.get(key)):
+                return False
+        elif key == 'enabled' and value is False:
+            status = current.get('status') or {}
+            draining = (current.get('enabled') is True and status.get('state') == 'stopping'
+                        and status.get('stopReason') == 'disabled')
+            if not draining and not same_value(value, current.get(key)):
+                return False
+        elif not same_value(value, current.get(key)):
+            return False
+    return True
+
+
 def main():
     argument_spec = dict(
         state=dict(type='str', default='present', choices=['present', 'absent']),
@@ -144,6 +214,10 @@ def main():
         type=dict(type='str'),
         enabled=dict(type='bool'),
         is_default=dict(type='bool'),
+        audit_stream=dict(type='dict', options=dict(
+            enabled=dict(type='bool'),
+            categories=dict(type='list', elements='str'),
+        )),
         settings=dict(type='dict'),
         settings_sensitive=dict(type='dict', no_log=True),
         secrets_update=dict(type='str', default='on_create', choices=['on_create', 'always'], no_log=False),
@@ -177,6 +251,7 @@ def main():
             'name': params['name'],
             'enabled': params['enabled'],
             'isDefault': params['is_default'],
+            'auditStream': compact(params['audit_stream']) if params['audit_stream'] is not None else None,
             'settings': params['settings'],
         }
 
@@ -197,7 +272,8 @@ def main():
             module.fail_json(msg='the channel `{0}` is of type `{1}`: a channel cannot change type, '
                                  'delete it and create it again'.format(current.get('name'), current.get('type')))
 
-        changes = changed_fields(current, desired, {'settings': subset_matches})
+        changes = changed_fields(current, desired, {'settings': subset_matches,
+                                                    'auditStream': audit_stream_matches})
         if secrets and (params['secrets_update'] == 'always' or 'settings' in changes):
             changes['settings'] = dict(params['settings'] or current.get('settings') or {}, **secrets)
 
