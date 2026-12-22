@@ -129,10 +129,19 @@ MAX_VALUE_BYTES = 8192
 MASK = '******'
 
 
+def is_secret_parameter(parameter):
+    """Whether a parameter row is secret: the `secret` flag decides, the mask is only a fallback
+    when a response ever omits the flag (a plain value may legitimately be the mask text)."""
+    param = parameter or {}
+    if param.get('secret') is not None:
+        return bool(param.get('secret'))
+    return param.get('value') == MASK
+
+
 def masked(parameter):
     """Copy of a parameter with its value replaced by the server mask, but only when it is (or
     becomes) a secret: a plain value is readable and shown as-is in the diff."""
-    if (parameter or {}).get('secret') or (parameter or {}).get('value') == MASK:
+    if is_secret_parameter(parameter):
         out = dict(parameter or {})
         if out.get('value') is not None:
             out['value'] = MASK
@@ -186,7 +195,7 @@ def main():
 
         # A secret parameter answers every read with the mask: its value cannot be compared
         # with the server one, only the `secret` flag and (when readable) the value can.
-        is_secret = bool((current or {}).get('secret')) or (current or {}).get('value') == MASK
+        is_secret = is_secret_parameter(current)
 
         changes = {}
         rotate = False

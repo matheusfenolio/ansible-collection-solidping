@@ -208,9 +208,6 @@ fields:
   status_update:
     rename:
       statusPageUid: status_page
-  system_parameter:
-    skip:
-      secret: A secret value is write-only, the server answers every read with the mask "******".
   system_regions:
     rename:
       defaultRegions: default_regions

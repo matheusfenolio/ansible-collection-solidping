@@ -142,11 +142,11 @@ def effective_regions(desired, current_by_slug):
     for r in desired or []:
         slug = r.get('slug')
         stored = current_by_slug.get(slug) or {}
-        out.append(dict(
-            slug=slug,
-            name=r.get('name') if r.get('name') is not None else stored.get('name') or slug,
-            emoji=r.get('emoji') if r.get('emoji') is not None else stored.get('emoji') or '',
-        ))
+        name = r.get('name') if r.get('name') is not None else stored.get('name') or slug
+        emoji = r.get('emoji') if r.get('emoji') is not None else stored.get('emoji') or ''
+        # The server falls back to the slug for an unset/empty name and to an empty emoji when
+        # cleared: normalize so an explicit "" compares equal to what the server stores.
+        out.append(dict(slug=slug, name=name or slug, emoji=emoji or ''))
     return out
 
 
