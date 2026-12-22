@@ -61,6 +61,7 @@ options:
       - Type-specific settings, for example the C(url) of a V(webhook) channel.
     type: dict
   audit_stream:
+    version_added: 0.3.0
     description:
       - Audit stream of the channel — the organization's audit events, delivered to the channel
         like notifications.
@@ -186,20 +187,19 @@ def audit_stream_matches(desired, current):
     Only the sub-keys the task writes are compared (`categories` as a set).
     A disable the server is still draining is reported as enabled with a
     `stopping`/`disabled` status until the queued events are delivered: read it
-    as disabled right away.
+    as disabled in both directions, so a re-enable during the drain is not
+    silently skipped.
     """
-    current = current or {}
+    current = dict(current or {})
+    status = current.get('status') or {}
+    if current.get('enabled') is True and status.get('state') == 'stopping' \
+            and status.get('stopReason') == 'disabled':
+        current['enabled'] = False
     for key, value in (desired or {}).items():
         if value is None:
             continue
         if key == 'categories':
             if not same_set(value, current.get(key)):
-                return False
-        elif key == 'enabled' and value is False:
-            status = current.get('status') or {}
-            draining = (current.get('enabled') is True and status.get('state') == 'stopping'
-                        and status.get('stopReason') == 'disabled')
-            if not draining and not same_value(value, current.get(key)):
                 return False
         elif not same_value(value, current.get(key)):
             return False
