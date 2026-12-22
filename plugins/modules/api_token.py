@@ -49,8 +49,10 @@ options:
   scopes:
     description:
       - Scopes the token is restricted to, among V(mcp), V(mcp:read), V(evidence:read) and
-        V(knowledge:write). Omitting the option (or setting an empty list) keeps the token
-        full-access, i.e. it inherits the role of its owner.
+        V(knowledge:write). At creation, omitting the option (or setting an empty list) mints a
+        full-access token, i.e. it inherits the role of its owner.
+      - On an existing token, omitting the option leaves its scopes untouched; pass an explicit
+        empty list (V([])) to widen it to full access.
       - V(evidence:read) stands alone, and V(knowledge:write) goes with V(mcp:read) only; any
         other combination is refused by the server.
       - Changing it replaces the token.
@@ -61,6 +63,8 @@ options:
       - Expiry of the token, as an RFC 3339 timestamp. The server accepts any date, in the past
         included — an expired token stops authenticating. When the token itself authenticates the
         module, a new token may not outlive it.
+      - On an existing token, omitting the option leaves its expiry untouched; pass an empty
+        string (V("")) to remove the expiry.
       - Changing it replaces the token.
     type: str
 '''
@@ -151,7 +155,7 @@ def main():
         # `type=pat` leaves the live sessions (refresh tokens) of the caller out; the type is
         # filtered again client-side, in case the server is older than the query parameter.
         tokens = [t for t in api.list(api.org_path('tokens'), query={'type': 'pat'})
-                  if t.get('type', 'pat') == 'pat']
+                  if t.get('type') == 'pat']
         current = find_one(tokens, 'uid', params['uid'], 'API tokens') if params['uid'] \
             else find_one(tokens, 'name', params['name'], 'API tokens')
 
@@ -182,11 +186,14 @@ def main():
         changes = {}
         if not same_value(params['name'], current.get('name')):
             changes['name'] = params['name']
-        # Missing and empty scopes alike mean full access: the server omits the key.
-        if not same_set(params['scopes'], current.get('scopes')):
-            changes['scopes'] = params['scopes'] or []
-        if not same_timestamp(params['expires_at'], current.get('expiresAt')):
-            changes['expiresAt'] = params['expires_at']
+        # Only the options the task sets are compared: omitting scopes/expires_at leaves the
+        # existing token's scopes/expiry untouched (an explicit [] widens to full access, an
+        # explicit "" removes the expiry).
+        if params['scopes'] is not None and not same_set(params['scopes'] or [], current.get('scopes')):
+            changes['scopes'] = params['scopes']
+        if params['expires_at'] is not None \
+                and not same_timestamp(params['expires_at'] or None, current.get('expiresAt')):
+            changes['expiresAt'] = params['expires_at'] or None
 
         if not changes:
             module.exit_json(changed=False, api_token=dict(current, token=None))
@@ -197,12 +204,16 @@ def main():
             module.exit_json(changed=True, api_token=predicted,
                              diff=diff_of(current, dict(changes, token='********')))
 
-        # The API has no update endpoint: every change replaces the token.
+        # The API has no update endpoint: every change replaces the token. Carry over the
+        # unmentioned scopes/expiry of the current token so an omitted option is not lost.
         body = {'name': params['name']}
-        if params['scopes']:
-            body['scopes'] = params['scopes']
-        if params['expires_at']:
-            body['expiresAt'] = params['expires_at']
+        scopes = params['scopes'] if params['scopes'] is not None else current.get('scopes')
+        if scopes:
+            body['scopes'] = scopes
+        expires = params['expires_at'] if params['expires_at'] is not None \
+            else current.get('expiresAt')
+        if expires:
+            body['expiresAt'] = expires
         api.delete('/api/v1/auth/tokens/{0}'.format(current['uid']))
         try:
             created = api.request('POST', api.org_path('tokens'), body)
