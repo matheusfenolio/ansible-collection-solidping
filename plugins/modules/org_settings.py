@@ -190,11 +190,18 @@ def main():
         if retention is not None and retention != 0:
             default_days = current.get('auditRetentionDefaultDays')
             max_days = current.get('auditRetentionMaxDays')
-            if default_days is None or max_days is None or not default_days < retention <= max_days:
+            if default_days is None or max_days is None:
+                module.fail_json(msg='audit_retention_days: the server did not report its audit '
+                                     'retention window (auditRetentionDefaultDays/auditRetentionMaxDays)')
+            if max_days <= default_days:
+                module.fail_json(
+                    msg='audit_retention_days: the server keeps audit events for {0} days and allows '
+                        'no organization override; only 0 (the server window) is accepted'.format(
+                            default_days))
+            if not default_days < retention <= max_days:
                 module.fail_json(
                     msg='audit_retention_days must be 0 (the server window) or between {0} and {1} days, '
-                        'got {2}'.format(default_days + 1 if default_days is not None else 1,
-                                         max_days, retention))
+                        'got {2}'.format(default_days + 1, max_days, retention))
         desired = dict((api_key, params[opt]) for opt, api_key in FIELDS)
         changes = changed_fields(current, desired, {
             'sessionMaxDurationSeconds': same_session,
