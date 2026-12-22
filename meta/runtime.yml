@@ -38,3 +38,5 @@ action_groups:
     - on_call_schedule_override_info
     - team
     - team_info
+    - integration_identity
+    - integration_identity_info
