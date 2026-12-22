@@ -28,8 +28,10 @@ action_groups:
     - org_parameter_info
     - org_settings
     - org_default_regions
+    - agent_enrollment_token
     - private_region
     - private_region_info
+    - private_region_key
     - escalation_policy
     - escalation_policy_info
     - on_call_schedule

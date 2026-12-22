@@ -30,6 +30,8 @@ parameters and private regions.
 | `org_settings` | Settings of the organization (two-factor requirement, session length, default escalation policy, ...) |
 | `org_default_regions` | Regions a check created without regions runs from |
 | `private_region` / `private_region_info` | Private agent regions |
+| `private_region_key` | Shared region key of a private region |
+| `agent_enrollment_token` | One-shot agent enrollment tokens |
 
 The modules mirror the resources of the [Terraform provider](https://github.com/solidping/terraform-provider-solidping).
 
