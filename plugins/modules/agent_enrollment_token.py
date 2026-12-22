@@ -110,7 +110,7 @@ from ansible_collections.fclairamb.solidping.plugins.module_utils.solidping impo
     solidping_argument_spec,
 )
 
-DURATION_RE = r'^([0-9]+(ns|us|ms|s|m|h|d))+$'
+DURATION_RE = r'^([0-9]+(\.[0-9]+)?(ns|us|µs|ms|s|m|h))+$'
 SNAKE_KEYS = {
     'expiresAt': 'expires_at',
     'createdAt': 'created_at',
@@ -161,7 +161,8 @@ def main():
         if not params['region']:
             module.fail_json(msg='state=present requires the `region` the agent will be enrolled into')
         if params['expires_in'] is not None and not re.match(DURATION_RE, params['expires_in']):
-            module.fail_json(msg='expires_in must be a Go duration string like `1h` or `24h` (max 30 days)')
+            module.fail_json(msg='expires_in must be a Go duration string like `1h` or `24h` '
+                                 '(units ns, us, ms, s, m, h; there is no day unit, use 720h for 30 days)')
 
         if params['uid']:
             current = find_token(api, params['uid'])

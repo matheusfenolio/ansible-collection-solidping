@@ -163,12 +163,17 @@ def main():
         if params['state'] == 'absent':
             if state['recipient'] is None:
                 module.exit_json(changed=False, private_region_key=state)
-            if not module.check_mode:
+            before = dict(state)
+            empty = dict(region=state['region'], keyMode=None, recipient=None, fingerprint=None,
+                         createdAt=None, agentsWithRegionKey=None, checksNeedingReseal=None,
+                         regionKeyClassic=None)
+            if module.check_mode:
+                state = empty
+            else:
                 api.delete(api.org_path('private-regions', params['region'], 'region-key'))
-                current = find_region(api, params['region'])
-                state = key_state(current)
+                state = key_state(find_region(api, params['region']))
             return module.exit_json(
-                changed=True, private_region_key=state, diff=dict(before=state, after={}))
+                changed=True, private_region_key=state, diff=dict(before=before, after={}))
 
         if not params['recipient']:
             module.fail_json(msg='state=present requires the public hybrid age `recipient` '
