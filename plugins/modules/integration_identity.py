@@ -92,7 +92,8 @@ integration_identity:
   description:
     - The member's identity row on the integration, as the server returns it. In check mode,
       the predicted row.
-    - Empty when O(state=absent).
+    - On O(state=absent) it is the current row when there was nothing to remove, and an
+      empty dict once the mapping was removed.
   returned: always
   type: dict
   sample:
@@ -168,6 +169,12 @@ def main():
         supports_check_mode=True,
     )
     params = module.params
+    # The server stores the external id and display name trimmed; compare and send them trimmed
+    # so a padded value does not report a change on every run.
+    if params['external_id'] is not None:
+        params['external_id'] = params['external_id'].strip()
+    if params['display_name'] is not None:
+        params['display_name'] = params['display_name'].strip()
     api = SolidPingAPI(module)
 
     try:
@@ -196,7 +203,7 @@ def main():
             module.exit_json(changed=False, integration_identity=current)
 
         after = dict(current or dict(userUid=user_uid), status='matched', source='manual')
-        after.update({k: v for k, v in changes.items() if v != ''})
+        after.update(changes)
         diff = dict(
             before=dict((k, (current or {}).get(k)) for k in changes),
             after=dict(changes),

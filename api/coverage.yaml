@@ -171,10 +171,6 @@ skipped:
 - reason: Public free tools.
   operations: [runTool]
 fields:
-  integration_identity:
-    rename:
-      externalId: external_id
-      displayName: display_name
   check:
     rename:
       checkGroupUid: check_group
