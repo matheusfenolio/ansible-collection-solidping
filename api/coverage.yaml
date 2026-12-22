@@ -192,9 +192,6 @@ fields:
   notification_channel:
     gaps:
       auditStream: 'Audit stream settings of the channel (`audit_stream`, #45).'
-  org_settings:
-    gaps:
-      auditRetentionDays: 'Audit log retention raised by the organization (`audit_retention_days`, #46).'
   status_page:
     skip:
       checkUids: Seeds the default section at creation; sections are managed with status_page_section.
