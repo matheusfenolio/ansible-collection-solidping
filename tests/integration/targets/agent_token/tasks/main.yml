@@ -185,15 +185,18 @@
         channel: "{{ channel_uid }}"
         name: "{{ token_name }}"
         state: absent
+      when: channel_uid is defined
       ignore_errors: true
     - name: Clean up the renamed token
       fclairamb.solidping.agent_token:
         channel: "{{ channel_uid }}"
         name: "{{ renamed_token_name }}"
         state: absent
+      when: channel_uid is defined
       ignore_errors: true
     - name: Clean up the channel
       fclairamb.solidping.notification_channel:
         uid: "{{ channel_uid }}"
         state: absent
+      when: channel_uid is defined
       ignore_errors: true

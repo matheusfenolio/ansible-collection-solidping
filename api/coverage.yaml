@@ -67,7 +67,8 @@ gaps:
 - note: 'Knowledge entries (context, notes, runbooks): a knowledge module (#42).'
   operations: [listKnowledge, createKnowledge, getKnowledge, updateKnowledge, deleteKnowledge]
 skipped:
-- reason: Same endpoints as the /channels alias, kept for integration clients.
+- reason: Same endpoints as the canonical /integrations path; /channels is a one-cycle alias kept for
+    integration clients (the module uses it for now; migrate to /integrations before it is dropped).
   operations: [listAgentTokens, createAgentToken, revokeAgentToken]
 - reason: Read-only listings with no data source yet (the resources look items up by uid or slug).
   operations: [getOrgDependencyGraph, listCheckGroupTeams, listCheckGroups, listChecks, listEscalationPolicies,
