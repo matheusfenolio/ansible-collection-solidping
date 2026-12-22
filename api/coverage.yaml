@@ -9,6 +9,8 @@
 # fields:   per module, request fields that are not options of the same name (snake_case,
 #           suboptions included): rename (field: option), skip (field: reason) or gaps (field: note).
 covered:
+  api_token: [listOrgTokens, createToken, revokeToken]
+  api_token_info: [listOrgTokens]
   check: [createCheck, getCheck, updateCheck, deleteCheck, listCheckChannels, setCheckChannels, listCheckDependencies,
     createCheckDependency, updateCheckDependency, deleteCheckDependency]
   check_group: [createCheckGroup, getCheckGroup, updateCheckGroup, deleteCheckGroup]
@@ -48,8 +50,6 @@ gaps:
 - note: 'Organization members and invitations: member, invitation (#35).'
   operations: [listMembers, addMember, getMember, updateMember, removeMember, listInvitations, createInvitation,
     deleteInvitation]
-- note: 'API tokens of the organization: an api_token module (#36).'
-  operations: [listOrgTokens, createToken, revokeToken]
 - note: Link between SolidPing users and their identity in an integration (Slack user id, ...) (#37).
   operations: [listIntegrationIdentities, setIntegrationIdentity, deleteIntegrationIdentity]
 - note: Status page subscribers, webhook endpoints included (#38).
@@ -171,6 +171,9 @@ skipped:
 - reason: Public free tools.
   operations: [runTool]
 fields:
+  api_token:
+    rename:
+      expiresAt: expires_at
   check:
     rename:
       checkGroupUid: check_group
