@@ -131,11 +131,11 @@ options:
         choices: [incident, degraded, any]
   status:
     description:
-      - V(active) (the default) or V(archived). An archived entry is kept but no longer shown
-        to agents.
+      - V(active) or V(archived). An archived entry is kept but no longer shown to agents.
+      - New entries default to V(active). On an existing entry, omitting the option leaves its
+        status untouched.
     type: str
     choices: [active, archived]
-    default: active
 '''
 
 EXAMPLES = r'''
@@ -258,7 +258,7 @@ def validate_kind_rules(module, kind, params, creating):
         if params['fields'] is not None:
             module.fail_json(msg='fields is refused for a knowledge entry of kind {0}; '
                                  'only a context has fields'.format(kind))
-        if creating and not params['title']:
+        if (creating or params['title'] is not None) and not params['title']:
             module.fail_json(msg='a knowledge entry of kind {0} needs a title'.format(kind))
     if kind != 'runbook' and params['trigger'] is not None:
         module.fail_json(msg='trigger is refused for a knowledge entry of kind {0}; '
@@ -351,16 +351,18 @@ def create_body(api, module, params, scope_uid):
 
 def replace_needed(api, module, params, current):
     """Whether the immutable scope or kind of the entry changed (delete and create then)."""
-    scope_uid = None
-    if params['scope_type'] is not None:
-        if params['scope_type'] != current.get('scopeType'):
-            return True
-        scope_uid = resolve_scope_uid(api, module, params['scope_type'], params['scope_uid'])
-    if params['scope_uid'] is not None and params['scope_type'] != 'org' \
-            and scope_uid != current.get('scopeUid'):
+    current_type = current.get('scopeType')
+    if params['scope_type'] is not None and params['scope_type'] != current_type:
         return True
     if params['kind'] is not None and params['kind'] != current.get('kind'):
         return True
+    desired_type = params['scope_type'] or current_type
+    # scope_uid may be given without scope_type: resolve it against the entry's own type.
+    desired_scope = params['scope_uid'] if params['scope_uid'] is not None \
+        else current.get('scopeUid')
+    if desired_type != 'org':
+        if resolve_scope_uid(api, module, desired_type, desired_scope) != current.get('scopeUid'):
+            return True
     return False
 
 
@@ -380,7 +382,7 @@ def update_changes(params, current, kind):
         desired = trigger_payload(params['trigger'])
         if dict_differs(desired, current.get('trigger')):
             changes['trigger'] = desired
-    if params['status'] != current.get('status'):
+    if params['status'] is not None and params['status'] != current.get('status'):
         changes['status'] = params['status']
     return changes
 
@@ -406,7 +408,7 @@ def main():
             labels=dict(type='list', elements='str'),
             on=dict(type='str', choices=['incident', 'degraded', 'any']),
         )),
-        status=dict(type='str', default='active', choices=['active', 'archived']),
+        status=dict(type='str', choices=['active', 'archived']),
     )
     argument_spec.update(solidping_argument_spec())
 
@@ -440,7 +442,7 @@ def main():
                 module.fail_json(msg='creating a knowledge entry needs scope_type and kind')
             scope_uid = resolve_scope_uid(api, module, params['scope_type'], params['scope_uid'])
             body = create_body(api, module, params, scope_uid)
-            predicted = dict(body, uid=None, status=params['status'], version=1)
+            predicted = dict(body, uid=None, status=params['status'] or 'active', version=1)
             diff = dict(before={}, after=predicted)
             if module.check_mode:
                 module.exit_json(changed=True, knowledge=predicted, diff=diff)
@@ -456,7 +458,7 @@ def main():
             scope_uid = resolve_scope_uid(api, module, params['scope_type'] or current.get('scopeType'),
                                           params['scope_uid'] or current.get('scopeUid'))
             body = create_body(api, module, params, scope_uid)
-            predicted = dict(body, uid=None, status=params['status'], version=1)
+            predicted = dict(body, uid=None, status=params['status'] or 'active', version=1)
             diff = dict(before=dict(uid=current.get('uid'), kind=current.get('kind'),
                                     title=current.get('title')), after=predicted)
             if not module.check_mode:
