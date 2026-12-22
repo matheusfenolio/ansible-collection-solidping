@@ -10,6 +10,7 @@ action_groups:
     - status_page_info
     - status_page_section
     - status_page_section_info
+    - status_page_kiosk_token
     - maintenance_window
     - maintenance_window_info
     - check_group
