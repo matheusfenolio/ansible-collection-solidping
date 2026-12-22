@@ -26,6 +26,7 @@ parameters and private regions.
 | `severity` / `severity_info` | Incident severities |
 | `team` / `team_info` | Teams, their members and entity links |
 | `event_feed` / `event_feed_info` | Event feeds (Atom) |
+| `knowledge` / `knowledge_info` | Knowledge entries: the context of a scope, notes and runbooks |
 | `org_parameter` / `org_parameter_info` | Organization parameters (`${param:key}`) |
 | `org_settings` | Settings of the organization (two-factor requirement, session length, default escalation policy, ...) |
 | `org_default_regions` | Regions a check created without regions runs from |

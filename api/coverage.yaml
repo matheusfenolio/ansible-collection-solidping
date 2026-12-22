@@ -17,6 +17,8 @@ covered:
   escalation_policy: [createEscalationPolicy, getEscalationPolicy, updateEscalationPolicy, deleteEscalationPolicy]
   escalation_policy_info: [getEscalationPolicy]
   event_feed: [listEventFeeds, createEventFeed, rotateEventFeed, revokeEventFeed]
+  knowledge: [createKnowledge, getKnowledge, updateKnowledge, deleteKnowledge]
+  knowledge_info: [listKnowledge, getKnowledge]
   maintenance_window: [createMaintenanceWindow, getMaintenanceWindow, updateMaintenanceWindow, deleteMaintenanceWindow,
     listMaintenanceWindowChecks, setMaintenanceWindowChecks]
   notification_channel: [createChannel, getChannel, updateChannel, deleteChannel]
@@ -62,8 +64,6 @@ gaps:
 - note: 'Check templates: save a check as a template, create or link checks from it, propagate it and set its visibility (#41).'
   operations: [listSharedTemplates, getSharedTemplate, resolveTemplate, createCheckFromTemplate, saveCheckAsTemplate,
     downloadTemplateDocument, listTemplateLinkedChecks, propagateTemplate, setTemplateVisibility, detachTemplateLink]
-- note: 'Knowledge entries (context, notes, runbooks): a knowledge module (#42).'
-  operations: [listKnowledge, createKnowledge, getKnowledge, updateKnowledge, deleteKnowledge]
 - note: 'AI agent (A2A) integration tokens: an agent_token module (#43).'
   operations: [listAgentTokens, createAgentToken, revokeAgentToken, listAgentTokensViaChannel, createAgentTokenViaChannel,
     revokeAgentTokenViaChannel]
