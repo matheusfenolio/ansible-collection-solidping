@@ -30,6 +30,8 @@ parameters and private regions.
 | `org_settings` | Settings of the organization (two-factor requirement, session length, default escalation policy, ...) |
 | `org_default_regions` | Regions a check created without regions runs from |
 | `private_region` / `private_region_info` | Private agent regions |
+| `system_parameter` / `system_parameter_info` | System parameters of the instance (`${param:key}`, super admin) |
+| `system_regions` | Cloud regions of the instance and the defaults for new checks (super admin) |
 
 The modules mirror the resources of the [Terraform provider](https://github.com/solidping/terraform-provider-solidping).
 
