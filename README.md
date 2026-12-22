@@ -11,6 +11,7 @@ parameters and private regions.
 
 | Module | Manages |
 |---|---|
+| `agent_token` / `agent_token_info` | MCP tokens of AI agent (A2A) integration channels |
 | `check` / `check_info` | Monitoring checks (HTTP, TCP, DNS, ICMP, SSL, heartbeat, ...), their dependencies and notification routing |
 | `check_group` / `check_group_info` | Check groups |
 | `notification_channel` / `notification_channel_info` | Webhook, Slack, email, Telegram, ... channels |
