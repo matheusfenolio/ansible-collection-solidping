@@ -6,6 +6,9 @@
       token: "{{ solidping_token }}"
   vars:
     slug: "{{ solidping_prefix }}-tpl"
+    slug2: "{{ solidping_prefix }}-tpl2"
+    switch_slug: "{{ solidping_prefix }}-switch"
+    doc_slug: "{{ solidping_prefix }}-doc"
     scratch: "{{ (solidping_prefix ~ '-tpl')[:32] }}-scratch"
     from_slug: "{{ solidping_prefix }}-from-tpl"
     spec: &spec
@@ -146,6 +149,10 @@
           - r.check_template.template.hash | length > 0
           - r.check_template.checks[0].slug == slug
           - r.check_template.checks[0].config.url == 'https://sso.acme.com/protocol/openid-connect/auth2'
+    - name: Keep the shared document and its hash
+      ansible.builtin.set_fact:
+        shared_doc: "{{ r.check_template }}"
+        shared_hash: "{{ r.check_template.template.hash }}"
 
     - name: Set the visibility to listed
       fclairamb.solidping.check_template:
@@ -256,6 +263,101 @@
         that:
           - "'no attach API' in r.msg"
 
+    - name: A second template
+      fclairamb.solidping.check_template:
+        slug: "{{ slug2 }}"
+        name: "Acme login v2 {{ solidping_prefix }}"
+        type: http
+        config:
+          url: https://sso.acme.com/protocol/openid-connect/auth-v2
+        period: "00:05:00"
+      register: tpl2
+    - name: Assert the second template was created
+      ansible.builtin.assert:
+        that:
+          - tpl2 is changed
+          - tpl2.check_template.slug == slug2
+
+    - name: A check with an unmanaged setting, from the first template
+      fclairamb.solidping.check:
+        slug: "{{ switch_slug }}"
+        name: Login (switching)
+        template: "{{ solidping_org }}/{{ slug }}"
+        reminder_interval_seconds: 1800
+      register: chk
+    - name: Assert the check was created with the unmanaged setting
+      ansible.builtin.assert:
+        that:
+          - chk is changed
+          - chk.check.reminderIntervalSeconds == 1800
+
+    - name: Switch the check to the second template
+      fclairamb.solidping.check:
+        slug: "{{ switch_slug }}"
+        template: "{{ solidping_org }}/{{ slug2 }}"
+      register: r
+    - name: Assert the replacement kept the unmanaged setting
+      ansible.builtin.assert:
+        that:
+          - r is changed
+          - r.check.templateSource.ref == solidping_org ~ '/' ~ slug2
+          - r.check.reminderIntervalSeconds == 1800
+          - r.check.period == '00:05:00'
+
+    - name: Switch again (idempotent)
+      fclairamb.solidping.check:
+        slug: "{{ switch_slug }}"
+        template: "{{ solidping_org }}/{{ slug2 }}"
+      register: r
+    - name: Assert the second switch is idempotent
+      ansible.builtin.assert:
+        that: [r is not changed]
+
+    - name: Delete the switching check
+      fclairamb.solidping.check:
+        slug: "{{ switch_slug }}"
+        state: absent
+
+    - name: Delete the second template
+      fclairamb.solidping.check_template:
+        slug: "{{ slug2 }}"
+        state: absent
+
+    - name: A check from a shared template document (URL)
+      fclairamb.solidping.check:
+        slug: "{{ doc_slug }}"
+        name: Login (imported)
+        template: "https://solidping.example/api/v1/orgs/{{ solidping_org }}/check-templates/{{ slug }}"
+        template_document: "{{ shared_doc }}"
+        template_hash: "{{ shared_hash }}"
+        template_linked: false
+      register: r
+    - name: Assert the document check was created unlinked
+      ansible.builtin.assert:
+        that:
+          - r is changed
+          - r.check.templateSource.kind == 'source'
+          - r.check.templateSource.hash == shared_hash
+          - r.check.type == 'http'
+
+    - name: The document check again
+      fclairamb.solidping.check:
+        slug: "{{ doc_slug }}"
+        name: Login (imported)
+        template: "https://solidping.example/api/v1/orgs/{{ solidping_org }}/check-templates/{{ slug }}"
+        template_document: "{{ shared_doc }}"
+        template_hash: "{{ shared_hash }}"
+        template_linked: false
+      register: r
+    - name: Assert the document check re-run is idempotent
+      ansible.builtin.assert:
+        that: [r is not changed]
+
+    - name: Delete the document check
+      fclairamb.solidping.check:
+        slug: "{{ doc_slug }}"
+        state: absent
+
     - name: Delete the check made from the template
       fclairamb.solidping.check:
         slug: "{{ from_slug }}"
@@ -300,5 +402,8 @@
       loop:
         - "{{ from_slug }}"
         - "{{ slug }}"
+        - "{{ slug2 }}"
+        - "{{ switch_slug }}"
+        - "{{ doc_slug }}"
         - "{{ scratch }}"
       ignore_errors: true

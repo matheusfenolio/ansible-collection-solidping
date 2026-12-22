@@ -660,23 +660,57 @@ def predicted_template_source(params):
                 hash=params['template_hash'])
 
 
+def add_template_fields(body, params):
+    """Add the template identification (template ref, or document+hash) and the linked flag."""
+    if params['template'] is not None:
+        body['template'] = params['template']
+        if is_template_url(params['template']):
+            body['document'] = params['template_document']
+            body['hash'] = params['template_hash']
+    elif params['template_document'] is not None:
+        body['document'] = params['template_document']
+        body['hash'] = params['template_hash']
+    if params['template_linked'] is not None:
+        body['linked'] = params['template_linked']
+    return body
+
+
 def recreate_body(current, desired, params, secrets):
     """The body of the from-template create that replaces a check made from another template.
 
-    The task values win; what it does not manage keeps the value the check already had. The
-    reserved template labels are left out, the server writes its own.
+    The task values win; every option it does not manage keeps the value the check already had
+    (regions, placement, groups, escalation, degraded/flapping behaviour, reminders, ...). The
+    reserved template labels are left out, the server writes its own. The config is not carried
+    over: the new template supplies its own base and only the task's overrides merge over it.
     """
     body = dict((k, v) for k, v in desired.items() if v is not None)
-    for opt, key in (('slug', 'slug'), ('name', 'name'), ('description', 'description'),
-                     ('enabled', 'enabled'), ('period', 'period')):
-        if params[opt] is None and current.get(key) is not None:
+    placement_group = ('regions', 'placement', 'regionCount', 'regionPool', 'regionSpread')
+    for key, value in desired.items():
+        if key == 'config' or key in placement_group or value is not None:
+            continue
+        if current.get(key) is not None:
             body[key] = current.get(key)
-    config = dict(current.get('config') or {})
-    if params['config'] is not None:
-        config.update(params['config'])
-    body['config'] = dict(config, **secrets)
+    # The response always carries an effective `regions` list, even under automatic placement;
+    # copying both back is refused (INVALID_PLACEMENT). Preserve the placement the way the check
+    # actually ran when the task manages none of its options.
+    if all(params[opt] is None for opt in ('regions', 'placement', 'region_count',
+                                           'region_pool', 'region_spread')):
+        placement = current.get('placement') or 'auto'
+        body['placement'] = placement
+        if placement == 'pinned':
+            if current.get('regions'):
+                body['regions'] = current.get('regions')
+        elif current.get('regionCount') is not None:
+            body['regionCount'] = current.get('regionCount')
+        if current.get('regionPool') is not None:
+            body['regionPool'] = current.get('regionPool')
+        if current.get('regionSpread') is not None:
+            body['regionSpread'] = current.get('regionSpread')
+    if params['config'] is not None or secrets:
+        body['config'] = dict(params['config'] or {}, **secrets)
     labels = params['labels'] if params['labels'] is not None else dict(current.get('labels') or {})
     body['labels'] = dict((k, v) for k, v in labels.items() if not k.startswith('solidping-template'))
+    add_template_fields(body, params)
     return compact(body)
 
 
@@ -738,6 +772,10 @@ def main():
             and not is_template_url(params['template']):
         module.fail_json(msg='`template_document` goes with a `template` URL, not with an '
                              '`<org>/<slug>` reference')
+    if params['template'] is not None and is_template_url(params['template']) \
+            and (params['template_document'] is None or params['template_hash'] is None):
+        module.fail_json(msg='an https `template` URL needs `template_document` and '
+                             '`template_hash` (the document and hash served by the other instance)')
     if from_template and params['type'] is not None:
         module.fail_json(msg='`type` comes from the template: do not set `type` together with '
                              '`template` or `template_document`')
@@ -771,13 +809,7 @@ def main():
                 body = dict((k, v) for k, v in desired.items() if v is not None)
                 if params['config'] is not None or secrets:
                     body['config'] = dict(params['config'] or {}, **secrets)
-                if params['template'] is not None:
-                    body['template'] = params['template']
-                    if params['template_linked'] is not None:
-                        body['linked'] = params['template_linked']
-                else:
-                    body['document'] = params['template_document']
-                    body['hash'] = params['template_hash']
+                add_template_fields(body, params)
                 predicted = dict(body)
                 predicted['templateSource'] = predicted_template_source(params)
             else:
@@ -817,8 +849,17 @@ def main():
                                  'delete it and create it again'.format(current.get('slug'), current.get('type')))
 
         template_source = current.get('templateSource')
+        if params['template'] is not None and is_template_url(params['template']):
+            # The server normalizes the ref of a URL template: compare the hash instead.
+            ref_matches = template_source is not None \
+                and template_source.get('hash') == params['template_hash']
+        elif params['template'] is not None:
+            ref_matches = template_source is not None \
+                and template_source.get('ref') == params['template']
+        else:
+            ref_matches = True
         replacing = (
-            (params['template'] is not None and (template_source is None or template_source.get('ref') != params['template']))
+            (params['template'] is not None and not ref_matches)
             or (params['template_document'] is not None and
                 (template_source is None or template_source.get('hash') != params['template_hash']))
         )
@@ -836,7 +877,13 @@ def main():
                 module.exit_json(changed=True, check=predicted, diff=diff)
             api.delete(api.org_path('checks', current['uid']))
             created = api.request('POST', api.org_path('checks', 'from-template'), body)
-            module.exit_json(changed=True, check=dict(created), diff=diff)
+            result = dict(created)
+            if dep_desired is not None:
+                result['dependencies'] = dependencies_of(apply_dependencies(
+                    module, api, created['uid'], dep_desired, dependency_ops(dep_desired, [])))
+            if chan_desired is not None:
+                result['channels'] = set_channels(module, api, created['uid'], chan_desired)
+            module.exit_json(changed=True, check=result, diff=diff)
 
         changes = changed_fields(current, desired, COMPARATORS)
         if secrets and (params['secrets_update'] == 'always' or 'config' in changes):

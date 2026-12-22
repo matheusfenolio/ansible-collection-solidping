@@ -14,9 +14,11 @@ version_added: 0.3.0
 description:
   - Read one shared check template (by O(slug)), or the check templates of the instance that are
     set to V(listed) on M(fclairamb.solidping.check_template).
-  - These are public reads of a SolidPing instance, made without signing in. A private template, an
-    unknown slug, and every read when the operator turned template sharing off all answer the same
-    "not found".
+  - These are public reads of a SolidPing instance. The module still takes the usual connection
+    options (O(url), O(token), O(org)). The token is sent but the endpoints do not require it, and
+    the organization is the connected O(org). A private template, an unknown slug, and every read
+    when the operator turned template sharing off all answer the same "not found". To read a
+    template of another instance, point the connection at that instance's URL and organization.
   - A template document carries a C(template) object whose C(hash) is the hash of the template's
     type, config and period. A check created from the template reports its own hash in
     C(templateSource), to compare.
@@ -30,10 +32,6 @@ options:
   slug:
     description:
       - Slug of the template to read. Omitted, every V(listed) template is returned.
-    type: str
-  org:
-    description:
-      - Organization the template is read from. Defaults to O(org) (the connected organization).
     type: str
   q:
     description:
@@ -49,14 +47,13 @@ options:
     type: int
 notes:
   - The reads go to the public endpoints C(GET /api/v1/check-templates) and
-    C(GET /api/v1/orgs/{org}/check-templates/{slug}) - the token is sent but not needed, and the
-    template must be V(link) or V(listed) to be readable.
+    C(GET /api/v1/orgs/{org}/check-templates/{slug}) using the connected organization C(org) - the
+    token is sent but not needed, and the template must be V(link) or V(listed) to be readable.
 '''
 
 EXAMPLES = r'''
-- name: Read a shared template of another organization
+- name: Read a shared template of the connected organization
   fclairamb.solidping.check_template_info:
-    org: acme
     slug: login
   register: r
 
@@ -118,7 +115,6 @@ from ansible_collections.fclairamb.solidping.plugins.module_utils.solidping impo
 def main():
     argument_spec = dict(
         slug=dict(type='str'),
-        org=dict(type='str'),
         q=dict(type='str'),
         type=dict(type='str'),
         limit=dict(type='int'),
@@ -131,7 +127,7 @@ def main():
 
     try:
         if params['slug']:
-            org = params['org'] or api.org
+            org = api.org
             path = '/api/v1/orgs/{0}/check-templates/{1}'.format(quote(org, safe=''),
                                                                  quote(params['slug'], safe=''))
             module.exit_json(changed=False, check_template=api.request('GET', path))

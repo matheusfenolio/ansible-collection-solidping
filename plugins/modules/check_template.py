@@ -47,8 +47,9 @@ options:
   slug:
     description:
       - URL-friendly identifier, unique in the organization. Identifies the template unless O(uid) is set.
-      - Required to create a template from a definition. Derived by the server when omitted on the
-        O(source_check) path (C(<slug>-template)).
+      - Omitted at creation, the server derives it (C(<slug>-template) on the O(source_check) path,
+        from the name on the definition path). Pass the returned C(slug) or C(uid) on later runs so
+        the module finds the template again instead of creating another one.
       - Changing O(slug) or O(type) replaces the template (delete it and create it again).
     type: str
   name:
@@ -280,7 +281,6 @@ def main():
 
     module = AnsibleModule(
         argument_spec=argument_spec,
-        required_one_of=[('uid', 'slug')],
         mutually_exclusive=[('source_check', 'type'), ('source_check', 'config')],
         supports_check_mode=True,
     )
@@ -289,11 +289,13 @@ def main():
 
     try:
         ref = params['uid'] or params['slug']
-        current = api.get_or_none(api.org_path('checks', ref))
+        current = api.get_or_none(api.org_path('checks', ref)) if ref else None
         if current is not None and not current.get('template'):
             module.fail_json(msg='the check `{0}` is not a template'.format(current.get('slug')))
 
         if params['state'] == 'absent':
+            if not ref:
+                module.fail_json(msg='state=absent needs uid or slug to identify the template')
             if current is None:
                 module.exit_json(changed=False, check_template={})
             if not module.check_mode:
