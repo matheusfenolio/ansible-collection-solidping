@@ -34,8 +34,9 @@ options:
     type: str
   logo_url:
     description:
-      - Logo of the organization. An absolute V(http) or V(https) URL of at most 2048 characters,
-        or the V(/pub/assets/{uid}) path of an image uploaded with O(logo_file_base64).
+      - Logo of the organization, as an absolute V(http) or V(https) URL of at most 2048 characters.
+        To set an image file instead, use O(logo_file_base64); the server then serves it at a
+        read-only V(/pub/assets/{uid}) path returned in RV(org_profile).
       - The empty string V("") removes the logo.
     type: str
   logo_file_base64:
@@ -181,8 +182,9 @@ def main():
         if logo_url is not None and logo_url != '' and len(logo_url) > 2048:
             module.fail_json(msg='logo_url holds at most 2048 characters')
         if logo_url is not None and logo_url != '' and \
-                not logo_url.startswith(('http://', 'https://', ASSET_PREFIX)):
-            module.fail_json(msg='logo_url must be an absolute http(s) URL or a /pub/assets/{uid} path')
+                not logo_url.startswith(('http://', 'https://')):
+            module.fail_json(msg='logo_url must be an absolute http(s) URL; to upload an image use '
+                                 'logo_file_base64 (a /pub/assets/{uid} path is read-only output)')
 
         logo_bytes = None
         if params['logo_file_base64'] is not None:
@@ -218,8 +220,10 @@ def main():
                     unchanged = True
             if not unchanged:
                 upload = (params['logo_file_content_type'], logo_bytes)
-                # Each upload mints a fresh /pub/assets/{uid} path; predict one in check mode.
-                predicted_logo_url = ASSET_PREFIX + 'uploaded-in-check-mode'
+                # Each upload mints a fresh /pub/assets/{uid} path: predict one in check mode only,
+                # the real result carries the path the server returned.
+                predicted_logo_url = ASSET_PREFIX + 'uploaded-in-check-mode' \
+                    if module.check_mode else None
         elif logo_url is not None:
             if logo_url == '':
                 predicted_logo_url = None
@@ -252,7 +256,6 @@ def main():
             module.exit_json(changed=True, org_profile=predicted, diff=dict(before=before, after=after))
 
         # A slug rename fails after being applied on 0.73.0, so it is never sent.
-        changes.pop('slug', None)
         updated = api.request('PATCH', api.org_path().rstrip('/'), changes) if changes else current
         if upload is not None:
             content_type, data = upload
@@ -260,6 +263,8 @@ def main():
         elif clear_logo:
             updated = api.request('DELETE', api.org_path('logo'))
 
+        if logo_changed:
+            after['logoUrl'] = updated.get('logoUrl')
         module.exit_json(changed=True, org_profile=updated, diff=dict(before=before, after=after))
     except SolidPingError as e:
         msg = str(e)
